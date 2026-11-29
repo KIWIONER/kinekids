@@ -137,7 +137,6 @@ export async function GET(
           variantName: variantName || "Estándar",
           price: v.price, // PVP final
           imageUrl: v.imageUrl || "",
-          wholesale_price: v.wholesale_price,
           shipping_cost: v.shipping_cost,
         };
       })

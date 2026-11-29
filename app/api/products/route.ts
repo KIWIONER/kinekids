@@ -1,7 +1,20 @@
 import { NextResponse } from "next/server";
 import { getHertwillProducts, getCuratedProducts } from "@/lib/hertwill";
+import { isAdminAuthenticated } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+function sanitizePublicProduct(p: Product): Product {
+  const { wholesale_price: _wp, markup_multiplier: _mm, variants, ...rest } = p;
+  return {
+    ...rest,
+    ...(variants
+      ? {
+          variants: variants.map(({ wholesale_price: _vw, ...vRest }) => vRest),
+        }
+      : {}),
+  };
+}
 
 export interface Product {
   id: string;
@@ -42,6 +55,9 @@ export async function GET(request: Request) {
 
     // Si tiene parámetros de paginación o filtros, es del Admin Panel solicitando el catálogo bruto
     if (pageStr || limitStr || searchParams.has("brand") || searchParams.has("category") || searchParams.has("escalera")) {
+      if (!(await isAdminAuthenticated(request))) {
+        return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+      }
       const page = parseInt(pageStr || "1", 10);
       const limit = parseInt(limitStr || "20", 10);
       const brand = searchParams.get("brand") || undefined;
@@ -204,7 +220,7 @@ export async function GET(request: Request) {
       })
     );
     const { groupCuratedProducts } = await import("@/lib/variants");
-    const grouped = groupCuratedProducts(translatedCurated);
+    const grouped = groupCuratedProducts(translatedCurated).map(sanitizePublicProduct);
     return NextResponse.json(grouped);
   } catch (error) {
     console.error("Error en GET /api/products:", error);

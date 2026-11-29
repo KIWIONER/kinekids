@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { getCatalogRepository } from "@/lib/adapters";
 import { Product } from "@/lib/ports/catalog.port";
+import { getAdminSession, isAdminAuthenticated } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
   try {
     const repository = getCatalogRepository();
     const products = await repository.getCuratedProducts();
@@ -16,6 +20,16 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const session = await getAdminSession(request);
+  if (!session) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+  if (session.role !== "admin") {
+    return NextResponse.json(
+      { error: "Modo Demo (Solo Lectura): no tienes permisos para modificar el catálogo." },
+      { status: 403 }
+    );
+  }
   try {
     const body = await request.json();
     const product = body as Product;
@@ -41,6 +55,16 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const session = await getAdminSession(request);
+  if (!session) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+  if (session.role !== "admin") {
+    return NextResponse.json(
+      { error: "Modo Demo (Solo Lectura): no tienes permisos para eliminar productos." },
+      { status: 403 }
+    );
+  }
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isAdminAuthenticated } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +8,10 @@ export interface CategoryGroup {
   items: { name: string; slug: string; id: string }[];
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
   try {
     const apiKey = process.env.HERTWILL_API_KEY;
     if (!apiKey) {

@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { supabase } from "@/lib/supabase";
 import { Product } from "@/app/api/products/route";
+import { getAdminSession, isAdminAuthenticated } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -40,11 +41,24 @@ function updateJsonCatalog(product: Product, isDelete: boolean = false) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
   return NextResponse.json({ status: "ok" });
 }
 
 export async function POST(request: Request) {
+  const session = await getAdminSession(request);
+  if (!session) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+  if (session.role !== "admin") {
+    return NextResponse.json(
+      { error: "Modo Demo (Solo Lectura): no tienes permisos para sincronizar o editar." },
+      { status: 403 }
+    );
+  }
   try {
     const product = await request.json();
 
@@ -109,6 +123,16 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const session = await getAdminSession(request);
+  if (!session) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+  if (session.role !== "admin") {
+    return NextResponse.json(
+      { error: "Modo Demo (Solo Lectura): no tienes permisos para eliminar productos." },
+      { status: 403 }
+    );
+  }
   try {
     let id: string | null = null;
     try {

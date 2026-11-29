@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { getHertwillProducts } from "@/lib/hertwill";
 import { Product } from "@/app/api/products/route";
+import { isAdminAuthenticated } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("query")?.toLowerCase() || "";

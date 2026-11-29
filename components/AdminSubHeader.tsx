@@ -1,15 +1,37 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Search, Sparkles, LayoutDashboard, ArrowLeft } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Search, Sparkles, LayoutDashboard, ArrowLeft, LogOut, Eye } from "lucide-react";
 
 export default function AdminSubHeader() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [role, setRole] = useState<"admin" | "demo" | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/session")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.role) setRole(data.role);
+      })
+      .catch(() => {});
+  }, []);
 
   const isCatalog = pathname === "/admin/catalogo";
   const isCurated = pathname === "/admin/curados";
+
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await fetch("/api/admin/logout", { method: "POST" });
+    } finally {
+      router.push("/admin/login");
+      router.refresh();
+    }
+  };
 
   return (
     <div className="bg-brand-sand-light border-b border-brand-sand-dark sticky top-20 z-30 shadow-2xs">
@@ -28,6 +50,12 @@ export default function AdminSubHeader() {
             <LayoutDashboard className="w-4 h-4 text-brand-clay" />
             <span>Panel de Control Admin</span>
           </div>
+          {role === "demo" && (
+            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-extrabold uppercase tracking-wider">
+              <Eye className="w-3 h-3" />
+              <span>Modo Demo · Solo Lectura</span>
+            </span>
+          )}
         </div>
 
         {/* Pestañas de Navegación del Panel Admin */}
@@ -55,6 +83,17 @@ export default function AdminSubHeader() {
             <Search className="w-3.5 h-3.5" />
             <span>Catálogo Mayorista (Hertwill)</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+            title="Cerrar sesión"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-red-50 text-red-700 hover:bg-red-100 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isLoggingOut ? "Saliendo..." : "Salir"}</span>
+          </button>
         </nav>
       </div>
     </div>

@@ -366,6 +366,13 @@ export default function AdminCatalogPage() {
       const data = await res.json();
 
       if (!res.ok) {
+        if (res.status === 403) {
+          setMessage({
+            text: data.error || "Modo Demo (Solo Lectura): las modificaciones están deshabilitadas.",
+            type: "error",
+          });
+          return;
+        }
         throw new Error(data.error || "Fallo en la comunicación con el servidor.");
       }
 

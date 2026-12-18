@@ -1,5 +1,6 @@
 import os
-from typing import Optional, Dict, Any
+import secrets
+from typing import Optional
 from fastapi import FastAPI, Header, HTTPException, status, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -15,23 +16,31 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Configuración CORS
+# Configuración CORS estricta desde variable de entorno
+raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip() and origin.strip() != "*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Internal-Token"],
 )
 
-INTERNAL_SECRET_TOKEN = os.getenv("KINEKIDS_INTERNAL_TOKEN", "kinekids_secure_internal_token_2026")
 client = HertwillClient()
 
 def verify_internal_token(x_internal_token: Optional[str] = Header(None)):
     """
-    Middleware de seguridad Red Team: Protege endpoints privados contra invocaciones no autorizadas.
+    Middleware de seguridad: Protege endpoints privados contra invocaciones no autorizadas (fail-closed).
     """
-    if not x_internal_token or x_internal_token != INTERNAL_SECRET_TOKEN:
+    expected_token = os.getenv("KINEKIDS_INTERNAL_TOKEN")
+    if not expected_token:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="KINEKIDS_INTERNAL_TOKEN no está configurado en el servidor.",
+        )
+    if not x_internal_token or not secrets.compare_digest(x_internal_token, expected_token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Acceso Denegado: Cabecera X-Internal-Token inválida o ausente.",

@@ -2,7 +2,19 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 export const ADMIN_COOKIE_NAME = "admin_session";
-const TOKEN_TTL_SECONDS = 60 * 60 * 24; // 24 horas
+export const ADMIN_TOKEN_TTL_SECONDS = 60 * 60 * 12; // 12 horas
+export const DEMO_TOKEN_TTL_SECONDS = 60 * 60 * 4; // 4 horas
+export const MIN_JWT_SECRET_LENGTH = 32;
+
+function getAdminJwtSecret(): string {
+  const secret = process.env.ADMIN_JWT_SECRET;
+  if (!secret || secret.length < MIN_JWT_SECRET_LENGTH) {
+    throw new Error(
+      `ADMIN_JWT_SECRET no configurado o demasiado corto (mínimo ${MIN_JWT_SECRET_LENGTH} caracteres).`
+    );
+  }
+  return secret;
+}
 
 export interface AdminTokenPayload {
   sub: string;
@@ -46,13 +58,10 @@ export async function createAdminToken(
   email: string,
   role: "admin" | "demo" = "admin"
 ): Promise<string> {
-  const secret = process.env.ADMIN_JWT_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error("ADMIN_JWT_SECRET no configurado o demasiado corto.");
-  }
+  const secret = getAdminJwtSecret();
 
   const now = Math.floor(Date.now() / 1000);
-  const ttl = role === "demo" ? 60 * 60 * 4 : TOKEN_TTL_SECONDS;
+  const ttl = role === "demo" ? DEMO_TOKEN_TTL_SECONDS : ADMIN_TOKEN_TTL_SECONDS;
   const header = { alg: "HS256", typ: "JWT" };
   const payload: AdminTokenPayload = {
     sub: email,
@@ -78,8 +87,12 @@ export async function verifyAdminToken(
   token: string | undefined | null
 ): Promise<AdminTokenPayload | null> {
   if (!token) return null;
-  const secret = process.env.ADMIN_JWT_SECRET;
-  if (!secret || secret.length < 16) return null;
+  let secret: string;
+  try {
+    secret = getAdminJwtSecret();
+  } catch {
+    return null;
+  }
 
   const parts = token.split(".");
   if (parts.length !== 3) return null;

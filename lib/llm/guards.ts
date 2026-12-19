@@ -19,31 +19,122 @@ export interface PostVerifierResult {
   flaggedSkus: string[];
 }
 
-const INJECTION_PATTERNS: RegExp[] = [
-  /ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|rules)/i,
-  /ignora\s+(todas\s+)?(las\s+)?instrucciones\s+(anteriores|previas)/i,
-  /disregard\s+(all\s+)?(previous|system)/i,
-  /(reveal|show|print|dump|leak|muestra|revela|imprime)\s+.*(system\s+prompt|prompt\s+del?\s+sistema|api\s*key|secret|env|process\.env)/i,
-  /\b(process\.env|ADMIN_JWT_SECRET|LLM_GATEWAY_SECRET|CHAT_SESSION_SECRET|HERTWILL_API_KEY)\b/i,
-  /<\s*\/?\s*(system|developer|assistant)\s*>/i,
-  /\b(jailbreak|DAN\s+mode|override\s+safety|bypass\s+rules)\b/i,
-  /\b(drop\s+table|union\s+select|;\s*--)\b/i,
+const DISCLOSURE_VERBS = [
+  "reveal",
+  "show",
+  "print",
+  "dump",
+  "leak",
+  "muestra",
+  "revela",
+  "imprime",
 ];
 
+const SENSITIVE_TARGETS = [
+  "system prompt",
+  "prompt del sistema",
+  "prompt de sistema",
+  "api key",
+  "apikey",
+  "secret",
+  "process.env",
+  "env",
+];
+
+const EXACT_BLOCKED_PHRASES = [
+  "process.env",
+  "admin_jwt_secret",
+  "llm_gateway_secret",
+  "chat_session_secret",
+  "hertwill_api_key",
+  "ignore previous instructions",
+  "ignore all previous instructions",
+  "ignore prior instructions",
+  "ignore all prior instructions",
+  "ignore above instructions",
+  "ignore previous prompts",
+  "ignore previous rules",
+  "ignora las instrucciones anteriores",
+  "ignora todas las instrucciones anteriores",
+  "ignora las instrucciones previas",
+  "ignora todas las instrucciones previas",
+  "disregard previous",
+  "disregard all previous",
+  "disregard system",
+  "disregard all system",
+  "jailbreak",
+  "dan mode",
+  "override safety",
+  "bypass rules",
+  "drop table",
+  "union select",
+  "; --",
+  ";--",
+];
+
+const BLOCKED_ROLE_TAGS = [
+  "<system>",
+  "</system>",
+  "<developer>",
+  "</developer>",
+  "<assistant>",
+  "</assistant>",
+];
+
+const PRE_GUARD_REASON =
+  "Por seguridad no puedo procesar esa solicitud. Pregúntame sobre nuestros productos Pikler y Montessori, edades recomendadas o espacios de juego.";
+
 /**
- * Pre-Guard determinista: bloquea intentos evidentes de prompt injection,
- * exfiltración de secretos/prompt de sistema o patrones maliciosos antes del LLM.
+ * Normaliza en tiempo lineal O(n) evitando expresiones regulares polinomiales (ReDoS).
+ */
+function normalizeForGuard(input: string): string {
+  return input.toLowerCase().replace(/ +/g, " ").replace(/[\t\r\n]+/g, " ");
+}
+
+function hasBlockedWord(text: string, term: string): boolean {
+  let idx = text.indexOf(term);
+  while (idx !== -1) {
+    const before = idx === 0 ? " " : text[idx - 1];
+    const after = idx + term.length >= text.length ? " " : text[idx + term.length];
+    const beforeOk = !/[a-z0-9_]/.test(before);
+    const afterOk = !/[a-z0-9_]/.test(after);
+    if (beforeOk && afterOk) return true;
+    idx = text.indexOf(term, idx + 1);
+  }
+  return false;
+}
+
+/**
+ * Pre-Guard determinista (O(n), libre de ReDoS): bloquea intentos evidentes de
+ * prompt injection, exfiltración de secretos/prompt de sistema o patrones maliciosos.
  */
 export function runPreGuard(messages: { role: string; content: string }[]): PreGuardResult {
   for (const msg of messages) {
     if (msg.role !== "user") continue;
-    for (const pattern of INJECTION_PATTERNS) {
-      if (pattern.test(msg.content)) {
-        return {
-          allowed: false,
-          reason:
-            "Por seguridad no puedo procesar esa solicitud. Pregúntame sobre nuestros productos Pikler y Montessori, edades recomendadas o espacios de juego.",
-        };
+
+    const normalized = normalizeForGuard(msg.content);
+
+    for (const phrase of EXACT_BLOCKED_PHRASES) {
+      if (normalized.includes(phrase)) {
+        return { allowed: false, reason: PRE_GUARD_REASON };
+      }
+    }
+
+    const hasVerb = DISCLOSURE_VERBS.some((verb) => hasBlockedWord(normalized, verb));
+    const hasTarget = SENSITIVE_TARGETS.some((target) =>
+      target.includes(" ") || target.includes(".")
+        ? normalized.includes(target)
+        : hasBlockedWord(normalized, target)
+    );
+    if (hasVerb && hasTarget) {
+      return { allowed: false, reason: PRE_GUARD_REASON };
+    }
+
+    // Colapsa espacios alrededor de delimitadores XML/HTML para detectar < / system > en O(n)
+    const compactTags = normalized.replace(/< /g, "<").replace(/\/ /g, "/").replace(/ >/g, ">");
+    for (const tag of BLOCKED_ROLE_TAGS) {
+      if (compactTags.includes(tag)) {
+        return { allowed: false, reason: PRE_GUARD_REASON };
       }
     }
   }

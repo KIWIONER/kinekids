@@ -1,8 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
-from backend.python.main import app, INTERNAL_SECRET_TOKEN
+from backend.python.main import app
 from backend.python.pricing import calculate_kinekids_price, get_pricing_breakdown
 
+TEST_INTERNAL_TOKEN = "test-internal-token-only-for-pytest-suite"
 client = TestClient(app)
 
 # 1. Pruebas del motor de precios y Escalera de Valor
@@ -46,21 +47,29 @@ def test_health_check_endpoint():
     assert data["service"] == "kinekids-python-core"
 
 # 3. Pruebas de Seguridad Red Team (X-Internal-Token Header Verification)
-def test_sync_catalog_unauthorized():
+def test_sync_catalog_fails_closed_when_env_missing(monkeypatch):
+    monkeypatch.delenv("KINEKIDS_INTERNAL_TOKEN", raising=False)
+    response = client.post("/api/sync/catalog")
+    assert response.status_code == 500
+
+def test_sync_catalog_unauthorized(monkeypatch):
+    monkeypatch.setenv("KINEKIDS_INTERNAL_TOKEN", TEST_INTERNAL_TOKEN)
     # Intento de invocación sin cabecera X-Internal-Token debe retornar 401
     response = client.post("/api/sync/catalog")
     assert response.status_code == 401
     assert "Acceso Denegado" in response.json()["detail"]
 
-def test_sync_catalog_authorized():
+def test_sync_catalog_authorized(monkeypatch):
+    monkeypatch.setenv("KINEKIDS_INTERNAL_TOKEN", TEST_INTERNAL_TOKEN)
     # Invocación con cabecera X-Internal-Token correcta debe retornar 200
-    headers = {"X-Internal-Token": INTERNAL_SECRET_TOKEN}
+    headers = {"X-Internal-Token": TEST_INTERNAL_TOKEN}
     response = client.post("/api/sync/catalog", headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "success"
 
-def test_fulfill_order_validation():
+def test_fulfill_order_validation(monkeypatch):
+    monkeypatch.setenv("KINEKIDS_INTERNAL_TOKEN", TEST_INTERNAL_TOKEN)
     # Invocación con cuerpo inválido debe fallar con 422 Unprocessable Entity
-    headers = {"X-Internal-Token": INTERNAL_SECRET_TOKEN}
+    headers = {"X-Internal-Token": TEST_INTERNAL_TOKEN}
     response = client.post("/api/orders/fulfill", headers=headers, json={})
     assert response.status_code == 422

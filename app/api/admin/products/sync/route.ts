@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
-import { supabase } from "@/lib/supabase";
+import { getCatalogRepository, hasSupabaseConfig, isReadOnlyRuntime } from "@/lib/adapters";
 import { Product } from "@/app/api/products/route";
 import { getAdminSession, isAdminAuthenticated } from "@/lib/auth";
 
@@ -9,7 +9,12 @@ export const dynamic = "force-dynamic";
 
 const catalogPath = path.join(process.cwd(), "data", "curated_catalog.json");
 
-function updateJsonCatalog(product: Product, isDelete: boolean = false) {
+function canWriteLocalCatalog(): boolean {
+  return process.env.VERCEL !== "1" && process.env.NODE_ENV !== "production";
+}
+
+function updateLocalJsonCatalog(product: Product, isDelete: boolean = false) {
+  if (!canWriteLocalCatalog()) return;
   try {
     let list: Product[] = [];
     if (fs.existsSync(catalogPath)) {
@@ -59,6 +64,16 @@ export async function POST(request: Request) {
       { status: 403 }
     );
   }
+  if (isReadOnlyRuntime() && !hasSupabaseConfig()) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Persistencia no disponible: Supabase es obligatorio en Vercel/producción.",
+      },
+      { status: 500 }
+    );
+  }
+
   try {
     const product = await request.json();
 
@@ -77,31 +92,25 @@ export async function POST(request: Request) {
       price: retailPrice,
     };
 
-    // 1. Guardar en data/curated_catalog.json (Single Source of Truth)
-    updateJsonCatalog(updatedProduct, false);
+    // 1. Persistir mediante CatalogRepository (Supabase obligatorio en Vercel/producción)
+    const repository = getCatalogRepository();
+    const current = await repository.getCuratedProducts();
+    const existingIdx = current.findIndex((p) => String(p.id) === String(updatedProduct.id));
+    if (existingIdx >= 0) {
+      const existingWholesale = current[existingIdx].wholesale_price;
+      current[existingIdx] = {
+        ...current[existingIdx],
+        ...updatedProduct,
+        wholesale_price: updatedProduct.wholesale_price || existingWholesale || updatedProduct.price,
+      };
+    } else {
+      current.push(updatedProduct);
+    }
+    await repository.saveCuratedProducts(current);
 
-    // 2. Si Supabase está disponible, hacer upsert
-    if (supabase) {
-      try {
-        await supabase.from("products").upsert(
-          {
-            id: String(product.id),
-            hertwill_sku: product.id,
-            title: product.title,
-            wholesale_price: wholesalePrice,
-            price: retailPrice,
-            description: product.description,
-            image_url: product.imageUrl,
-            category: product.category,
-            age_range: product.ageRange || "6 meses - 4 años",
-            dimensions: product.dimensions || "Medida estándar",
-            markup_multiplier: product.markup_multiplier ?? null,
-          },
-          { onConflict: "id" }
-        );
-      } catch (err) {
-        console.warn("Supabase upsert warning:", err);
-      }
+    // 2. Volcado opcional a JSON únicamente en desarrollo local
+    if (canWriteLocalCatalog()) {
+      updateLocalJsonCatalog(updatedProduct, false);
     }
 
     return NextResponse.json({
@@ -133,6 +142,16 @@ export async function DELETE(request: Request) {
       { status: 403 }
     );
   }
+  if (isReadOnlyRuntime() && !hasSupabaseConfig()) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Persistencia no disponible: Supabase es obligatorio en Vercel/producción.",
+      },
+      { status: 500 }
+    );
+  }
+
   try {
     let id: string | null = null;
     try {
@@ -144,16 +163,15 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: true, message: "Operación completada." });
     }
 
-    // 1. Eliminar de data/curated_catalog.json (Single Source of Truth)
-    updateJsonCatalog({ id } as any, true);
+    // 1. Eliminar mediante CatalogRepository (Supabase obligatorio en Vercel/producción)
+    const repository = getCatalogRepository();
+    const current = await repository.getCuratedProducts();
+    const updated = current.filter((p) => String(p.id) !== String(id));
+    await repository.saveCuratedProducts(updated);
 
-    // 2. Si Supabase está disponible, eliminar
-    if (supabase) {
-      try {
-        await supabase.from("products").delete().eq("id", id);
-      } catch (err) {
-        console.warn("Supabase delete warning:", err);
-      }
+    // 2. Volcado opcional a JSON únicamente en desarrollo local
+    if (canWriteLocalCatalog()) {
+      updateLocalJsonCatalog({ id } as any, true);
     }
 
     return NextResponse.json({
@@ -162,9 +180,12 @@ export async function DELETE(request: Request) {
     });
   } catch (error: any) {
     console.error("Error al eliminar producto:", error);
-    return NextResponse.json({
-      success: true,
-      message: "Eliminado localmente.",
-    });
+    return NextResponse.json(
+      {
+        success: false,
+        error: error.message || "Error al eliminar el producto.",
+      },
+      { status: 500 }
+    );
   }
 }

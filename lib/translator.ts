@@ -78,14 +78,20 @@ export async function translateDescription(productId: string, englishText: strin
 
   if (normalized) {
     translationCache[cacheKey] = normalized;
-    try {
-      const libDir = path.dirname(CACHE_FILE);
-      if (!fs.existsSync(libDir)) {
-        fs.mkdirSync(libDir, { recursive: true });
+    // TODO: Persistir en Redis (Upstash) o Supabase en producción/Vercel.
+    // En Vercel/producción el filesystem es read-only; solo se persiste a disco en dev local.
+    const canPersistToDisk =
+      process.env.VERCEL !== "1" && process.env.NODE_ENV !== "production";
+    if (canPersistToDisk) {
+      try {
+        const libDir = path.dirname(CACHE_FILE);
+        if (!fs.existsSync(libDir)) {
+          fs.mkdirSync(libDir, { recursive: true });
+        }
+        fs.writeFileSync(CACHE_FILE, JSON.stringify(translationCache, null, 2), "utf-8");
+      } catch (fsErr) {
+        console.error("Failed to write translation cache to disk:", fsErr);
       }
-      fs.writeFileSync(CACHE_FILE, JSON.stringify(translationCache, null, 2), "utf-8");
-    } catch (fsErr) {
-      console.error("Failed to write translation cache to disk:", fsErr);
     }
     return normalized;
   }

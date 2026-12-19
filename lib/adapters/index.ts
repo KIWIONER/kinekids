@@ -5,28 +5,48 @@ import { SupabaseCatalogAdapter } from "./SupabaseCatalogAdapter";
 // Patrón Singleton para mantener una única instancia del repositorio en memoria
 let repositoryInstance: CatalogRepository | null = null;
 
+export function isReadOnlyRuntime(): boolean {
+  return process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
+}
+
+export function hasSupabaseConfig(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
+}
+
 /**
  * Factory (Fábrica) para inyectar la dependencia de infraestructura correcta.
- * Evalúa las variables de entorno para decidir qué adaptador utilizar, 
- * ocultando esta complejidad al resto de la aplicación.
+ * En Vercel/producción exige Supabase (fail-closed) y prohíbe escrituras a disco.
+ * En desarrollo local permite LocalFileCatalogAdapter como fallback.
  */
 export function getCatalogRepository(): CatalogRepository {
   if (repositoryInstance) {
     return repositoryInstance;
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const isVercel = process.env.VERCEL === "1";
+  const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
 
   // Si tenemos credenciales de Supabase (Producción / Staging configurado), usamos Supabase
-  if (supabaseUrl && supabaseKey) {
+  if (hasSupabaseConfig()) {
     console.log("[DI] Inyectando SupabaseCatalogAdapter para persistencia del catálogo.");
     repositoryInstance = new SupabaseCatalogAdapter();
-  } else {
-    // Fallback: Si no hay credenciales, caemos al JSON local (Desarrollo sin conexión / CI)
-    console.warn("[DI] Faltan credenciales de Supabase. Inyectando LocalFileCatalogAdapter como fallback.");
-    repositoryInstance = new LocalFileCatalogAdapter();
+    return repositoryInstance;
   }
+
+  // En Vercel (build o runtime) o en producción en ejecución: fail-closed
+  if (isVercel || (process.env.NODE_ENV === "production" && !isBuildPhase)) {
+    throw new Error(
+      "Supabase es obligatorio en Vercel/producción: configura NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY."
+    );
+  }
+
+  // Fallback únicamente para desarrollo local / build estático local sin VERCEL=1
+  console.warn(
+    "[DI] Faltan credenciales de Supabase. Inyectando LocalFileCatalogAdapter únicamente para desarrollo local."
+  );
+  repositoryInstance = new LocalFileCatalogAdapter();
 
   return repositoryInstance;
 }

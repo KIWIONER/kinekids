@@ -25,6 +25,11 @@ export class LocalFileCatalogAdapter implements CatalogRepository {
   }
 
   async saveCuratedProducts(products: Product[]): Promise<void> {
+    if (process.env.VERCEL === "1" || process.env.NODE_ENV === "production") {
+      throw new Error(
+        "Escritura en filesystem local deshabilitada en Vercel/producción. Configura Supabase."
+      );
+    }
     try {
       const dir = path.dirname(CATALOG_PATH);
       if (!fs.existsSync(dir)) {

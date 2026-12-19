@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   description: "Estudio pedagógico premium de herramientas de desarrollo psicomotriz, independencia espacial y juego libre.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="es"

@@ -90,7 +90,7 @@
 ## 3. Hallazgos Medios y Bajos
 
 - **M1 — `/api/revalidate` abierto (`uis/frontend/app/api/revalidate/route.ts`):** cualquiera puede purgar caché ISR arbitraria. Añadir token secreto (`REVALIDATE_SECRET`) con `timingSafeEqual`.
-- **M2 — IP pública del servidor en código fuente:** `195.201.118.14:3000` aparece en `uis/frontend/next.config.ts` y `uis/backend/next.config.ts`. Mover a variables de entorno si aplica.
+- **M2 — IP pública del servidor en código fuente:** `<IP_VPS_RETIRADA>:3000` aparece en `uis/frontend/next.config.ts` y `uis/backend/next.config.ts`. Mover a variables de entorno si aplica.
 - **M3 — Sin cabeceras de seguridad HTTP:** ninguno de los `next.config.ts` define `Content-Security-Policy`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options` ni `Referrer-Policy`.
 - **M4 — Higiene de repositorio:** 12 scripts Python de debug/fix en la raíz (`debug_woo*.py`, `fix*.py`, `patch.py`, `test_*order.py`) y carpetas duplicadas (`uis/backend/backend/python` y `uis/frontend/backend/python`, además de `uis/backend/uis/`). Reduce claridad y amplía superficie de mantenimiento.
 - **B1 — Fallback dummy de Stripe:** `process.env.STRIPE_SECRET_KEY || "sk_test_dummy_for_build"` en `intent/route.ts` y `webhooks/stripe/route.ts` — preferible inicializar Stripe bajo demanda y fallar cerrado si falta la clave.

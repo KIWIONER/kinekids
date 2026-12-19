@@ -1,8 +1,14 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
 # dependencies
 /node_modules
 /.pnp
-.pnp.js
-.yarn/install-state.gz
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 
 # testing
 /coverage
@@ -13,7 +19,6 @@
 
 # production
 /build
-/dist
 
 # misc
 .DS_Store
@@ -23,12 +28,14 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+.pnpm-debug.log*
 
-# local env files
-.env*.local
-.env
-.env.production
-.env.development
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# logs
+*.log
 
 # vercel
 .vercel
@@ -37,32 +44,13 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# scratch & temp
+/scratch
+.tempmediaStorage
 
-# -----------------------------------
-# KINEKIDS DEBUG & SECRETS PREVENTION
-# -----------------------------------
-# Ignorar todos los scripts temporales de parcheo y testeo en la raíz
-*.log
-debug_*.py
-fix_*.py
-patch_*.py
-test_*.py
-check_*.py
-trigger_*.js
-*.pyc
-
-# Ignorar archivos locales de entorno por seguridad
-.env
-.env.local
-.env.*.local
-.env.development
-.env.test
-
-# Ignorar base de datos local si existe
-*.sqlite
-*.db
-
-# Ignorar cualquier otro archivo temporal de scratch
-scratch/
-tmp/
+# python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
 

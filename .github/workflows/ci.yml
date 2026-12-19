@@ -1,0 +1,82 @@
+name: CI & Security
+
+on:
+  push:
+    branches: ["main", "kinekidsbranch"]
+  pull_request:
+    branches: ["main", "kinekidsbranch"]
+
+permissions:
+  contents: read
+
+jobs:
+  nextjs:
+    name: Typecheck, Build & Audit (Next.js)
+    runs-on: ubuntu-latest
+    steps:
+      # TODO: fijar Actions por SHA completo de commit (p. ej. con Dependabot o pinact)
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Next.js types
+        run: npx next typegen
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Build Next.js
+        env:
+          # CI-only placeholders (never used in production)
+          ADMIN_JWT_SECRET: ci_only_placeholder_secret_minimum_32_chars
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci_only_anon_key_placeholder
+        run: npm run build
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
+
+  python:
+    name: Python Backend Tests & Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/python/requirements.txt
+
+      - name: Install Python dependencies
+        run: pip install -r backend/python/requirements.txt
+
+      - name: Run pytest
+        run: python -m pytest backend/python/test_main.py -q
+
+      - name: Python dependency audit (pip-audit)
+        run: pip install pip-audit && pip-audit -r backend/python/requirements.txt
+
+  secrets:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

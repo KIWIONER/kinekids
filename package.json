@@ -1,21 +1,41 @@
 {
-  "name": "kinekids-workspace",
-  "version": "1.0.0",
+  "name": "kinekids",
+  "version": "0.1.0",
   "private": true,
-  "workspaces": [
-    "uis/frontend",
-    "uis/backend"
-  ],
   "scripts": {
-    "build": "npm run --prefix uis/backend build",
-    "start": "npm run --prefix uis/backend start",
-    "dev": "npm run dev:backend",
-    "dev:all": "npm run dev:frontend & npm run dev:backend",
-    "dev:frontend": "npm run --prefix uis/frontend dev",
-    "dev:backend": "npm run --prefix uis/backend dev",
-    "build:frontend": "npm run --prefix uis/frontend build",
-    "build:backend": "npm run --prefix uis/backend build",
-    "lint": "npm run --prefix uis/frontend lint && npm run --prefix uis/backend lint",
-    "test": "node --test unit-test/suite.test.mjs"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.45",
+    "@ai-sdk/openai-compatible": "3.0.35",
+    "@ai-sdk/react": "^4.0.71",
+    "@supabase/supabase-js": "^2.112.3",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
+    "@vercel/analytics": "^2.0.1",
+    "ai": "^7.0.68",
+    "framer-motion": "^13.1.0",
+    "lucide-react": "^1.32.0",
+    "next": "^16.5.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "zod": "^4.6.7",
+    "zustand": "^5.0.15"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.3.1",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

@@ -73,13 +73,29 @@ export async function GET(request: Request) {
       const start = (page - 1) * limit;
       const end = start + limit;
 
-      // 1. Filtrado y paginación por Escalera de Valor (Server-Side)
+      // 1. Filtrado y paginación por Escalera de Valor (Server-Side, soporta multi-selección separada por comas)
       if (escalera) {
-        // Precargamos las primeras 20 páginas (1000 productos) para cubrir un catálogo amplio
-        const pages = Array.from({ length: 20 }, (_, i) => i + 1);
-        const results = await Promise.all(
-          pages.map((p) => getHertwillProducts(p, 50, brand, category))
+        const allowedEscalera = new Set(
+          escalera
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter((s) => s === "set" || s === "module" || s === "accessory")
         );
+
+        // Escanear en lotes pequeños para evitar ráfagas 429 contra la API de Hertwill
+        const MAX_PAGES = 8;
+        const BATCH_SIZE = 4;
+        const results = [];
+        for (let startPage = 1; startPage <= MAX_PAGES; startPage += BATCH_SIZE) {
+          const batchPages = Array.from(
+            { length: Math.min(BATCH_SIZE, MAX_PAGES - startPage + 1) },
+            (_, i) => startPage + i
+          );
+          const batchResults = await Promise.all(
+            batchPages.map((p) => getHertwillProducts(p, 50, brand, category))
+          );
+          results.push(...batchResults);
+        }
 
         let allProducts: Product[] = [];
         results.forEach((res) => {
@@ -96,17 +112,24 @@ export async function GET(request: Request) {
           return true;
         });
 
-        // Filtrar según el coste de proveedor
-        allProducts = allProducts.filter((p) => {
-          const wholesalePrice = p.wholesale_price ?? p.price ?? 0;
-          let cat = "accessory";
-          if (wholesalePrice > 80) {
-            cat = "set";
-          } else if (wholesalePrice >= 20) {
-            cat = "module";
-          }
-          return cat === escalera;
-        });
+        const totalScanned = allProducts.length;
+        const missingPricesCount = allProducts.filter(
+          (p) => (p.wholesale_price ?? p.price ?? 0) <= 0
+        ).length;
+
+        // Filtrar según el coste de proveedor (soporta 1 o varias categorías seleccionadas)
+        if (allowedEscalera.size > 0) {
+          allProducts = allProducts.filter((p) => {
+            const wholesalePrice = p.wholesale_price ?? p.price ?? 0;
+            let cat: "set" | "module" | "accessory" = "accessory";
+            if (wholesalePrice > 80) {
+              cat = "set";
+            } else if (wholesalePrice >= 20) {
+              cat = "module";
+            }
+            return allowedEscalera.has(cat);
+          });
+        }
 
         const total = allProducts.length;
         const pageCount = Math.ceil(total / limit) || 1;
@@ -122,6 +145,11 @@ export async function GET(request: Request) {
             page_count: pageCount,
           },
           facets: results[0]?.facets || [],
+          meta: {
+            totalScanned,
+            missingPricesCount,
+            allPricesMissing: totalScanned > 0 && missingPricesCount === totalScanned,
+          },
         });
       }
 

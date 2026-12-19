@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Search, Plus, Check, RefreshCw, Layers, SlidersHorizontal, PackageOpen, ChevronLeft, ChevronRight, TrendingUp, Pencil, Trash2, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Product } from "@/app/api/products/route";
@@ -43,8 +43,8 @@ export default function AdminCatalogPage() {
   };
   
   // Estados de Filtros Remotos (API de Hertwill - Server Side)
-  const [apiBrands, setApiBrands] = useState<{ value: string; count: number }[]>([]);
-  const [apiCategories, setApiCategories] = useState<{ value: string; count: number }[]>([]);
+  const [apiBrands, setApiBrands] = useState<{ value: string; label?: string; count?: number }[]>([]);
+  const [apiCategories, setApiCategories] = useState<{ value: string; label?: string; count?: number }[]>([]);
   const [apiCategoryGroups, setApiCategoryGroups] = useState<{ groupName: string; items: { name: string; slug: string }[] }[]>([]);
   const [selectedApiBrand, setSelectedApiBrand] = useState("all");
   const [selectedApiCategory, setSelectedApiCategory] = useState("all");
@@ -75,7 +75,7 @@ export default function AdminCatalogPage() {
           const data = await brandsRes.json();
           if (data.brands && data.brands.length > 0) {
             setApiBrands(
-              data.brands.map((b: any) => ({
+              (data.brands as { slug?: string; name: string }[]).map((b) => ({
                 value: b.slug || b.name,
                 label: b.name,
                 count: undefined,
@@ -91,7 +91,7 @@ export default function AdminCatalogPage() {
           }
           if (data.categories && data.categories.length > 0) {
             setApiCategories(
-              data.categories.map((c: any) => ({
+              (data.categories as { slug?: string; name: string }[]).map((c) => ({
                 value: c.slug || c.name,
                 label: c.name,
                 count: undefined,
@@ -127,9 +127,9 @@ export default function AdminCatalogPage() {
         if (selectedApiCategory !== "all") {
           url += `&category=${encodeURIComponent(selectedApiCategory)}`;
         }
-        if (selectedCategories.size === 1) {
-          const singleCat = Array.from(selectedCategories)[0];
-          url += `&escalera=${singleCat}`;
+        if (selectedCategories.size > 0 && selectedCategories.size < 3) {
+          const cats = Array.from(selectedCategories).join(",");
+          url += `&escalera=${encodeURIComponent(cats)}`;
         }
  
         let items: Product[] = [];
@@ -147,7 +147,7 @@ export default function AdminCatalogPage() {
               }
             }
           }
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.warn("API de catálogo no disponible directamente, usando catálogo por defecto:", err);
         }
 
@@ -158,7 +158,7 @@ export default function AdminCatalogPage() {
 
         setProducts(items);
         setFilteredProducts(items);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("Error al cargar catálogo:", err);
         const { DEFAULT_CURATED_PRODUCTS } = await import("@/lib/default_catalog");
         setProducts(DEFAULT_CURATED_PRODUCTS);
@@ -212,19 +212,21 @@ export default function AdminCatalogPage() {
       return;
     }
 
-    setSyncedIds(new Set(curatedList.map((p) => p.id)));
-    curatedList.forEach((p) => {
-      const pvp = p.retail_price_override ?? (p as any).retail_price ?? (p as any).price;
-      if (pvp && !initialOverrides[p.id]) {
-        initialOverrides[p.id] = Math.round(pvp);
-      }
-    });
-
-    setPriceOverrides(initialOverrides);
+    const timer = setTimeout(() => {
+      setSyncedIds(new Set(curatedList.map((p) => p.id)));
+      curatedList.forEach((p) => {
+        const pvp = p.retail_price_override ?? p.retail_price ?? p.price;
+        if (pvp && !initialOverrides[p.id]) {
+          initialOverrides[p.id] = Math.round(pvp);
+        }
+      });
+      setPriceOverrides(initialOverrides);
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   // 2. Filtrar productos en memoria de forma reactiva (aplica sobre los cargados en la página actual o curados)
-  useEffect(() => {
+  const reactiveFilteredProducts = useMemo(() => {
     let result = products;
 
     // Si el modo "Mostrar solo curados" está activo, cargar y fusionar todos los productos curados
@@ -253,7 +255,7 @@ export default function AdminCatalogPage() {
         (p) =>
           p.title.toLowerCase().includes(q) ||
           p.description.toLowerCase().includes(q) ||
-          (p.brand_name || (typeof p.brand === "string" ? p.brand : (p as any).brand?.name) || "").toLowerCase().includes(q) ||
+          (p.brand_name || (typeof p.brand === "string" ? p.brand : "") || "").toLowerCase().includes(q) ||
           p.id.includes(q)
       );
     }
@@ -285,8 +287,13 @@ export default function AdminCatalogPage() {
       }
     }
 
-    setFilteredProducts(result);
+    return result;
   }, [searchQuery, minPrice, maxPrice, products, isDeepSearching, showOnlyCurated, syncedIds, selectedCategories]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setFilteredProducts(reactiveFilteredProducts), 0);
+    return () => clearTimeout(t);
+  }, [reactiveFilteredProducts]);
 
   // 3. Ejecutar búsqueda profunda en background (multi-página en servidor)
   const handleDeepSearch = async () => {
@@ -316,9 +323,10 @@ export default function AdminCatalogPage() {
       setCurrentPage(1);
       setTotalPages(1);
 
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error en el servidor durante la búsqueda profunda.";
       console.error(err);
-      setMessage({ text: err.message || "Error en el servidor durante la búsqueda profunda.", type: "error" });
+      setMessage({ text: msg, type: "error" });
       setIsDeepSearching(false);
     } finally {
       setIsLoading(false);
@@ -401,9 +409,10 @@ export default function AdminCatalogPage() {
         type: "success",
       });
 
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error al sincronizar el producto.";
       console.error(err);
-      setMessage({ text: err.message || "Error al sincronizar el producto.", type: "error" });
+      setMessage({ text: msg, type: "error" });
     } finally {
       setIsSyncing(null);
     }
@@ -693,7 +702,7 @@ export default function AdminCatalogPage() {
                     <option value="all">Todas las marcas ({apiBrands.length > 0 ? `${apiBrands.length} marcas` : "Cargando..."})</option>
                     {apiBrands.map((b) => (
                       <option key={b.value} value={b.value}>
-                        {(b as any).label || b.value} {b.count !== undefined ? `(${b.count})` : ""}
+                        {(b as { value: string; label?: string; count?: number }).label || b.value} {b.count !== undefined ? `(${b.count})` : ""}
                       </option>
                     ))}
                   </select>
@@ -724,7 +733,7 @@ export default function AdminCatalogPage() {
                     ) : (
                       apiCategories.map((c) => (
                         <option key={c.value} value={c.value}>
-                          {(c as any).label || c.value} {c.count !== undefined ? `(${c.count})` : ""}
+                          {(c as { value: string; label?: string; count?: number }).label || c.value} {c.count !== undefined ? `(${c.count})` : ""}
                         </option>
                       ))
                     )}

@@ -4,16 +4,16 @@
 **Paradigm:** Major League Architecture (Headless, AI-Driven, Event-Driven)
 
 ### 1. Technology Stack
-- **Infrastructure:** Self-hosted VPS managed via Coolify (Docker orchestration).
-- **Frontend / Client Layer:** Highly optimized SSR/SSG framework (e.g., Astro or Next.js) tailored for maximum Web Vitals performance.
+- **Infrastructure:** Vercel (Next.js App Router, Serverless Functions & Edge Proxy).
+- **Frontend / Client Layer:** Next.js App Router optimized for Web Vitals performance.
 - **Data Persistence & Auth:** Supabase (PostgreSQL 15+). Utilizing Row Level Security (RLS) for data isolation and `pgvector` for embedding storage (product semantic search and AI context).
-- **Orchestration & Logic:** n8n deployed via Coolify. Acts as the central nervous system handling webhooks, third-party API mutations, and ETL processes.
-- **AI Brain:** Gemini 2.5 Pro (via Google AI Studio API) integrated into the frontend for real-time conversational sales.
+- **Rate Limiting & Edge Protection:** Upstash Redis (`@upstash/ratelimit`) for distributed sliding-window rate limiting on login and AI routes.
+- **AI Brain:** Gemini (via Google AI Studio API / AI SDK) integrated into the server route `/api/chat` for real-time conversational sales.
 
 ### 2. Dropshipping Integration (Hertwill)
-- **Data Synchronization:** Cron-triggered REST API calls via n8n to Hertwill endpoints.
+- **Data Synchronization:** Server-side REST API calls to Hertwill endpoints persisted into Supabase.
 - **Idempotency:** Implementation of strict idempotency keys using `hertwill_sku` in `UPSERT` operations to prevent duplicate product entries during DB synchronization.
-- **Fulfillment Pipeline:** Asynchronous webhook processing from Stripe (`checkout.session.completed`) -> Supabase (Order Creation) -> n8n -> Hertwill `POST /orders`.
+- **Fulfillment Pipeline:** Verified server-side webhook processing -> Supabase (Order Creation) -> Hertwill `POST /orders`.
 
 ### 3. Visual & UI Context (Stitch Prototypes & Brand Identity)
 The frontend architecture must rigidly map to the generated Stitch prototypes and the **KineKids** brand essence:
@@ -29,5 +29,5 @@ The frontend architecture must rigidly map to the generated Stitch prototypes an
 
 ### 4. Constraints & Non-Functional Requirements
 - **Race Conditions:** Strict synchronous stock validation against Supabase cache (max TTL 15 mins) before finalizing Stripe payment intent.
-- **Rate Limiting:** n8n must throttle Hertwill API requests (chunking) to respect HTTP 429 limits.
+- **Rate Limiting:** Upstash Redis enforces distributed sliding-window limits on `/api/admin/login` and `/api/chat`; Hertwill API calls should be throttled to respect HTTP 429 limits.
 - **Latency:** AI Agent responses must achieve a Time to First Token (TTFT) of < 800ms utilizing Server-Sent Events (SSE) or WebSockets.

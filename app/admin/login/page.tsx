@@ -16,10 +16,18 @@ function LoginForm() {
 
   const redirectAfterLogin = () => {
     const nextPath = searchParams.get("next");
-    const safeTarget =
-      nextPath && nextPath.startsWith("/admin") && !nextPath.startsWith("//")
-        ? nextPath
-        : "/admin/curados";
+    let safeTarget = "/admin/curados";
+    if (nextPath && typeof window !== "undefined" && !nextPath.includes("\\")) {
+      try {
+        const baseOrigin = window.location.origin;
+        const parsed = new URL(nextPath, baseOrigin);
+        if (parsed.origin === baseOrigin && parsed.pathname.startsWith("/admin")) {
+          safeTarget = `${parsed.pathname}${parsed.search}`;
+        }
+      } catch {
+        safeTarget = "/admin/curados";
+      }
+    }
     router.push(safeTarget);
     router.refresh();
   };

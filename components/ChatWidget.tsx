@@ -1,38 +1,29 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
 import { MessageSquare, X, Send, Sparkles, AlertCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+}
+
+const WELCOME_MESSAGE: ChatMessage = {
+  id: "welcome",
+  role: "assistant",
+  content:
+    "¡Hola! Soy Antigravity, tu asesora pedagógica de KineKids. 🌱 ¿Cómo puedo ayudarte hoy a estructurar un espacio que fomente el movimiento autónomo de tu pequeño?",
+};
 
 export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const { messages, status, sendMessage, setMessages, error } = useChat({
-    transport: new DefaultChatTransport({
-      api: "/api/chat",
-    }),
-  });
-
-  // Inicializar mensajes de bienvenida en el cliente
-  useEffect(() => {
-    setMessages([
-      {
-        id: "welcome",
-        role: "assistant",
-        parts: [
-          {
-            type: "text",
-            text: "¡Hola! Soy Antigravity, tu asesora pedagógica de KineKids. 🌱 ¿Cómo puedo ayudarte hoy a estructurar un espacio que fomente el movimiento autónomo de tu pequeño?"
-          }
-        ]
-      }
-    ]);
-  }, [setMessages]);
-
-  const isLoading = status === "streaming" || status === "submitted";
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll al recibir mensajes
@@ -42,21 +33,58 @@ export default function ChatWidget() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
-    const currentInput = input;
+    const trimmed = input.trim();
+    if (!trimmed || isLoading) return;
+
+    const userMessage: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: "user",
+      content: trimmed,
+    };
+
+    const nextMessages = [...messages, userMessage];
+    setMessages(nextMessages);
     setInput("");
+    setError(null);
+    setIsLoading(true);
+
     try {
-      await sendMessage({
-        role: "user",
-        parts: [
-          {
-            type: "text",
-            text: currentInput
-          }
-        ]
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: nextMessages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+        }),
       });
-    } catch (err) {
-      console.error("Error al enviar mensaje:", err);
+
+      if (!response.ok) {
+        let errText = "Error al conectar con la asesora de IA.";
+        try {
+          const errJson = (await response.json()) as { error?: string };
+          if (errJson?.error) errText = errJson.error;
+        } catch {
+          // respuesta no JSON
+        }
+        setError(errText);
+        return;
+      }
+
+      const replyText = await response.text();
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          content: replyText.trim() || "No recibí respuesta en este momento.",
+        },
+      ]);
+    } catch {
+      setError("Error al conectar con la asesora de IA. Inténtalo de nuevo en unos momentos.");
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -145,12 +173,7 @@ export default function ChatWidget() {
                         : "bg-brand-sand-dark text-brand-charcoal rounded-tl-none"
                     }`}
                   >
-                    {message.parts?.map((part, index) => {
-                      if (part.type === "text") {
-                        return <span key={index}>{part.text}</span>;
-                      }
-                      return null;
-                    }) || (message as any).content}
+                    <span className="whitespace-pre-wrap">{message.content}</span>
                   </div>
                 </div>
               ))}
@@ -166,7 +189,7 @@ export default function ChatWidget() {
               {error && (
                 <div className="flex items-center space-x-1.5 p-2 bg-red-50 text-red-700 rounded-xl text-xs">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  <span>Error al conectar con la IA. Asegúrate de configurar la API Key de Gemini.</span>
+                  <span>{error}</span>
                 </div>
               )}
               <div ref={messagesEndRef} />

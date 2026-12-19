@@ -3,13 +3,13 @@
 To maintain and scale this infrastructure, the following expertise is actively utilized:
 
 ## 1. Cloud & DevOps
-- **Coolify / Docker:** Containerization, network isolation, persistent volume management for self-hosted PaaS.
-- **CI/CD:** Automated deployments via Git webhooks to the VPS.
+- **Vercel:** Serverless Functions, Next.js App Router deployments, environment variable separation (Preview vs. Production), and Edge security headers/CSP.
+- **CI/CD:** Automated GitHub Actions checks (TypeScript, Next.js build, `npm audit`, pytest, and Gitleaks).
 
 ## 2. Backend & Data Engineering
 - **Supabase (PostgreSQL):** Advanced SQL, Row Level Security (RLS) policies, PostgREST API optimization, Trigger/Function creation.
+- **Upstash Redis:** Distributed sliding-window rate limiting for authentication and AI endpoints.
 - **Vector DBs:** Utilization of `pgvector` for embedding storage and semantic retrieval (RAG pipelines).
-- **n8n:** Visual Node-based programming, custom HTTP requests, data mapping (JMESPath/JSONata), webhook security (signature verification).
 
 ## 3. API & Protocols
 - **RESTful Architecture:** Deep understanding of HTTP methods, status codes, and Bearer token authentication.

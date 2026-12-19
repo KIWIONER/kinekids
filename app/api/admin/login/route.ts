@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import {
   ADMIN_COOKIE_NAME,
@@ -7,62 +8,27 @@ import {
   createAdminToken,
   safeCompareStrings,
 } from "@/lib/auth";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
-const RATE_LIMIT_MAX_ATTEMPTS = 5;
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutos
-const MAX_TRACKED_IPS = 1000;
-
-interface AttemptRecord {
-  count: number;
-  resetAt: number;
-}
-
-const loginAttempts = new Map<string, AttemptRecord>();
-
-function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
-}
-
-function pruneExpiredAttempts(now: number) {
-  if (loginAttempts.size < MAX_TRACKED_IPS) return;
-  for (const [ip, record] of loginAttempts.entries()) {
-    if (record.resetAt <= now) {
-      loginAttempts.delete(ip);
-    }
-  }
-}
-
-function checkRateLimit(ip: string, now: number): { allowed: boolean; retryAfterSec: number } {
-  const record = loginAttempts.get(ip);
-  if (!record || record.resetAt <= now) {
-    if (record) loginAttempts.delete(ip);
-    return { allowed: true, retryAfterSec: 0 };
-  }
-  if (record.count >= RATE_LIMIT_MAX_ATTEMPTS) {
-    return {
-      allowed: false,
-      retryAfterSec: Math.max(1, Math.ceil((record.resetAt - now) / 1000)),
-    };
-  }
-  return { allowed: true, retryAfterSec: 0 };
-}
-
-function recordFailedAttempt(ip: string, now: number) {
-  pruneExpiredAttempts(now);
-  const record = loginAttempts.get(ip);
-  if (!record || record.resetAt <= now) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-  } else {
-    record.count += 1;
-  }
-}
+const loginPayloadSchema = z.union([
+  z.object({ mode: z.literal("demo") }).strict(),
+  z
+    .object({
+      email: z.string().trim().min(1).max(254),
+      password: z.string().min(1).max(512),
+    })
+    .strict(),
+]);
 
 export async function POST(request: Request) {
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return NextResponse.json(
+      { error: "Se requiere Content-Type: application/json." },
+      { status: 415 }
+    );
+  }
+
   try {
     const jwtSecret = process.env.ADMIN_JWT_SECRET;
     if (!jwtSecret || jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
@@ -72,11 +38,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
+    }
 
-    // Modo Demo (solo lectura, mínimos privilegios para reclutadores)
-    if (body?.mode === "demo") {
-      if (process.env.DEMO_MODE_ENABLED === "false") {
+    const parsedBody = loginPayloadSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: "Introduce credenciales válidas." },
+        { status: 400 }
+      );
+    }
+
+    const body = parsedBody.data;
+
+    // Modo Demo (solo lectura, opt-in estricto en producción/entorno)
+    if ("mode" in body) {
+      if (process.env.DEMO_MODE_ENABLED !== "true") {
         return NextResponse.json(
           { error: "El acceso demo está deshabilitado." },
           { status: 403 }
@@ -98,13 +79,16 @@ export async function POST(request: Request) {
     }
 
     const clientIp = getClientIp(request);
-    const now = Date.now();
-    const rateStatus = checkRateLimit(clientIp, now);
+    const rateStatus = await checkRateLimit("login", clientIp);
     if (!rateStatus.allowed) {
+      const errorMessage =
+        rateStatus.source === "fail-closed"
+          ? "Rate limiting no configurado en el servidor (Upstash Redis requerido en producción)."
+          : "Demasiados intentos fallidos. Inténtalo más tarde.";
       return NextResponse.json(
-        { error: "Demasiados intentos fallidos. Inténtalo más tarde." },
+        { error: errorMessage },
         {
-          status: 429,
+          status: rateStatus.source === "fail-closed" ? 500 : 429,
           headers: { "Retry-After": String(rateStatus.retryAfterSec) },
         }
       );
@@ -120,15 +104,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const email = typeof body?.email === "string" ? body.email.trim() : "";
-    const password = typeof body?.password === "string" ? body.password : "";
-
-    if (!email || !password) {
-      return NextResponse.json(
-        { error: "Introduce correo electrónico y contraseña." },
-        { status: 400 }
-      );
-    }
+    const email = body.email;
+    const password = body.password;
 
     const [emailOk, passwordOk] = await Promise.all([
       safeCompareStrings(email.toLowerCase(), adminEmail.trim().toLowerCase()),
@@ -136,14 +113,12 @@ export async function POST(request: Request) {
     ]);
 
     if (!emailOk || !passwordOk) {
-      recordFailedAttempt(clientIp, now);
       return NextResponse.json(
         { error: "Credenciales incorrectas." },
         { status: 401 }
       );
     }
 
-    loginAttempts.delete(clientIp);
     const token = await createAdminToken(adminEmail.trim(), "admin");
     const response = NextResponse.json({ success: true, role: "admin" });
 

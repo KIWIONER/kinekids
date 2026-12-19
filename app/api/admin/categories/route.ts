@@ -31,7 +31,14 @@ export async function GET(request: Request) {
     }
 
     const json = await res.json();
-    const rawCategories = json.data || [];
+    interface RawHertwillCategory {
+      id: string | number;
+      name: string;
+      slug: string;
+      parent_id?: string | number | null;
+      children?: RawHertwillCategory[];
+    }
+    const rawCategories = (json.data || []) as RawHertwillCategory[];
 
     const groupedCategories: CategoryGroup[] = [];
 
@@ -70,9 +77,9 @@ export async function GET(request: Request) {
     const homeItems: { name: string; slug: string; id: string }[] = [];
     const otherItems: { name: string; slug: string; id: string }[] = [];
 
-    rawCategories.forEach((cat: any) => {
+    rawCategories.forEach((cat) => {
       const parentName = cat.name;
-      const processItem = (c: any) => {
+      const processItem = (c: RawHertwillCategory) => {
         const displayName = spanishNames[c.slug] || (c.parent_id ? `${parentName} → ${c.name}` : c.name);
         // Usar c.name como slug para enviar el nombre exacto que requiere la API de Hertwill (ej: "Kids & Baby", "Soft Play & Ball Pits")
         const item = { name: displayName, slug: c.name || c.slug, id: String(c.id) };
@@ -111,8 +118,9 @@ export async function GET(request: Request) {
     const flatList = groupedCategories.flatMap((g) => g.items);
 
     return NextResponse.json({ groups: groupedCategories, categories: flatList });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Error desconocido";
     console.error("Error al obtener categorías de Hertwill:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

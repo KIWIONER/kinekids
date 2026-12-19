@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Geist, Geist_Mono, Montserrat } from "next/font/google";
 import "./globals.css";
 
@@ -29,7 +30,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="es"
       className={`${montserrat.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-brand-sand-light text-brand-charcoal">{children}</body>
+      <body className="min-h-full flex flex-col bg-brand-sand-light text-brand-charcoal">
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }

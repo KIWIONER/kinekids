@@ -59,9 +59,11 @@ export default function Home() {
         localItems.forEach((item) => combinedFlatMap.set(item.id, item));
         
         if (Array.isArray(dbItems)) {
-          dbItems.forEach((item: any) => {
+          type RawVariant = { id: string; title: string; variantName: string; price: number; imageUrl?: string; image_url?: string; wholesale_price?: number; shipping_cost?: number };
+          type RawItem = Omit<Product, "variants"> & { variants?: RawVariant[] };
+          (dbItems as RawItem[]).forEach((item) => {
             if (item.variants && item.variants.length > 0) {
-              item.variants.forEach((v: any) => {
+              item.variants.forEach((v) => {
                 combinedFlatMap.set(v.id, {
                   id: v.id,
                   title: v.title,
@@ -72,10 +74,10 @@ export default function Home() {
                   ageRange: item.ageRange || "",
                   dimensions: item.dimensions || "",
                   retail_price: v.price,
-                } as any);
+                });
               });
             } else {
-              combinedFlatMap.set(item.id, item);
+              combinedFlatMap.set(item.id, item as Product);
             }
           });
         }
@@ -83,7 +85,7 @@ export default function Home() {
         const flatList = Array.from(combinedFlatMap.values());
         const { groupCuratedProducts } = await import("@/lib/variants");
         const groupedList = groupCuratedProducts(flatList);
-        setProducts(groupedList as any);
+        setProducts(groupedList as Product[]);
       } catch (err) {
         console.error("Error en la carga del catálogo curado:", err);
       } finally {

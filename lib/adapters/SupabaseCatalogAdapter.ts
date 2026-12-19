@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 /**
  * Adaptador de Supabase Cloud.
  * Implementa CatalogRepository interactuando directamente con la base de datos PostgreSQL en la nube.
- * Es la fuente de verdad y persistencia para producción (Coolify).
+ * Es la fuente de verdad y persistencia obligatoria para producción (Vercel).
  */
 export class SupabaseCatalogAdapter implements CatalogRepository {
   async getCuratedProducts(): Promise<Product[]> {

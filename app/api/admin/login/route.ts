@@ -10,6 +10,14 @@ import {
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return NextResponse.json(
+      { error: "Se requiere Content-Type: application/json." },
+      { status: 415 }
+    );
+  }
+
   try {
     const jwtSecret = process.env.ADMIN_JWT_SECRET;
     if (!jwtSecret || jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
@@ -21,9 +29,9 @@ export async function POST(request: Request) {
 
     const body = await request.json();
 
-    // Modo Demo (solo lectura, mínimos privilegios para reclutadores)
+    // Modo Demo (solo lectura, opt-in estricto en producción/entorno)
     if (body?.mode === "demo") {
-      if (process.env.DEMO_MODE_ENABLED === "false") {
+      if (process.env.DEMO_MODE_ENABLED !== "true") {
         return NextResponse.json(
           { error: "El acceso demo está deshabilitado." },
           { status: 403 }

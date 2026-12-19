@@ -81,6 +81,21 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (process.env.CHAT_ENABLED === "false") {
+    return NextResponse.json(
+      { error: "El asesor de IA está temporalmente deshabilitado." },
+      { status: 503 }
+    );
+  }
+
+  const contentType = req.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return NextResponse.json(
+      { error: "Se requiere Content-Type: application/json." },
+      { status: 415 }
+    );
+  }
+
   const clientIp = getClientIp(req);
   const rate = await checkRateLimit("chat", clientIp);
   if (!rate.allowed) {

@@ -17,7 +17,10 @@ function LoginForm() {
   const redirectAfterLogin = () => {
     const nextPath = searchParams.get("next");
     const safeTarget =
-      nextPath && nextPath.startsWith("/admin") && !nextPath.startsWith("//")
+      nextPath &&
+      nextPath.startsWith("/admin") &&
+      !nextPath.startsWith("//") &&
+      !nextPath.includes("\\")
         ? nextPath
         : "/admin/curados";
     router.push(safeTarget);

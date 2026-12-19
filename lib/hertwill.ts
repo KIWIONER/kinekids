@@ -278,8 +278,8 @@ export async function getHertwillProducts(
     }
 
     const json = await response.json();
-    console.log("Hertwill API Response (RAW):", JSON.stringify(json, null, 2)); // <-- NUEVO LOG
     let rawProducts = json.data || [];
+    console.log(`[Hertwill API] status=${response.status} count=${rawProducts.length}`);
     
     // Excluir ropa interior de adultos para mantener el enfoque 100% infantil/pedagógico
     const adultRegex = /boxer|brief|thong|bralette|underwear|panties|lingerie|men's celebration|men's daily|men's sport|signature collection/i;

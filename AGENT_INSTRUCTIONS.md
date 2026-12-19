@@ -23,7 +23,7 @@ Este documento contiene directrices y convenciones específicas para el Agente M
 *   **Manejo de Estado:** Zustand ^5.0.15.
 *   **Analíticas:** @vercel/analytics ^2.0.1.
 *   **Estructura de Carpetas Notables:** Incluye `backend/` (posible API o servicios), `mcp/` (Model Context Protocol) y `skills/` (habilidades de OpenClaw específicas del proyecto).
-*   **Despliegue:** (A determinar; probablemente similar a AgenciAlquimia con Coolify, pero pendiente de confirmación).
+*   **Despliegue:** Vercel (Next.js App Router) + Supabase (persistencia obligatoria en producción) + Upstash Redis (rate limiting distribuido).
 
 ## 3. Tareas recurrentes o de mantenimiento
 

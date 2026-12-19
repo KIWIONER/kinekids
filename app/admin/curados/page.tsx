@@ -75,11 +75,11 @@ export default function AdminCuratedProductsPage() {
         // Pre-cargar los overrides con los precios guardados
         const initialOverrides: Record<string, number> = {};
         curatedList.forEach((p: Product) => {
-          const pvp = p.retail_price_override ?? (p as any).retail_price ?? (p as any).price;
+          const pvp = p.retail_price_override ?? p.retail_price ?? p.price;
           if (pvp) initialOverrides[p.id] = Math.round(pvp);
         });
         setPriceOverrides(initialOverrides);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("Error al cargar productos curados:", err);
         setMessage({ text: "Error al cargar la lista de productos curados.", type: "error" });
       } finally {
@@ -92,20 +92,31 @@ export default function AdminCuratedProductsPage() {
 
   const [selectedBrand, setSelectedBrand] = useState<string>("all");
 
+  const getProductBrandName = (p: Product): string => {
+    const rawBrand = p.brand as unknown;
+    if (rawBrand && typeof rawBrand === "object" && "name" in rawBrand) {
+      const n = (rawBrand as { name?: unknown }).name;
+      if (typeof n === "string" && n.trim()) return n.trim();
+    }
+    if (typeof rawBrand === "string" && rawBrand.trim()) return rawBrand.trim();
+    if (typeof p.brand_name === "string" && p.brand_name.trim()) return p.brand_name.trim();
+    return "";
+  };
+
   // Obtener lista dinámica de marcas disponibles en los productos curados
   const availableBrands = useMemo(() => {
     const brandsSet = new Set<string>();
     curatedProducts.forEach((p) => {
-      const bName = (p as any).brand?.name || (p as any).brand || (p as any).brand_name;
-      if (bName && typeof bName === "string") {
-        brandsSet.add(bName.trim());
+      const bName = getProductBrandName(p);
+      if (bName) {
+        brandsSet.add(bName);
       }
     });
     return Array.from(brandsSet).sort();
   }, [curatedProducts]);
 
   // Filtrado reactivo en memoria (Búsqueda + Categoría + Marca)
-  useEffect(() => {
+  const reactiveFiltered = useMemo(() => {
     let result = curatedProducts;
 
     if (searchQuery.trim()) {
@@ -113,15 +124,14 @@ export default function AdminCuratedProductsPage() {
       result = result.filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
-          ((p as any).brand?.name || (p as any).brand || (p as any).brand_name || "").toLowerCase().includes(q) ||
+          getProductBrandName(p).toLowerCase().includes(q) ||
           p.id.includes(q)
       );
     }
 
     if (selectedBrand !== "all") {
       result = result.filter((p) => {
-        const bName = (p as any).brand?.name || (p as any).brand || (p as any).brand_name || "";
-        return bName.toLowerCase().trim() === selectedBrand.toLowerCase().trim();
+        return getProductBrandName(p).toLowerCase() === selectedBrand.toLowerCase().trim();
       });
     }
 
@@ -135,8 +145,13 @@ export default function AdminCuratedProductsPage() {
       });
     }
 
-    setFilteredProducts(result);
+    return result;
   }, [searchQuery, selectedCategory, selectedBrand, curatedProducts]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setFilteredProducts(reactiveFiltered), 0);
+    return () => clearTimeout(t);
+  }, [reactiveFiltered]);
 
   // Cálculo de Métricas Financieras
   const totalItems = curatedProducts.length;
@@ -158,7 +173,7 @@ export default function AdminCuratedProductsPage() {
     setMessage(null);
 
     // Preservar inmutablemente el coste mayorista original del proveedor (Hertwill)
-    const wholesalePrice = product.wholesale_price ?? (product.price !== (product as any).retail_price_override ? product.price : (product as any).wholesale_price ?? product.price);
+    const wholesalePrice = product.wholesale_price ?? product.price;
 
     const updatedProduct = {
       ...product,
@@ -198,8 +213,9 @@ export default function AdminCuratedProductsPage() {
       if (!res.ok) throw new Error("Error al actualizar precio en el servidor.");
 
       setMessage({ text: `PVP actualizado y guardado a ${formatCurrency(newPrice)} para "${product.title}".`, type: "success" });
-    } catch (err: any) {
-      setMessage({ text: err.message || "Error al actualizar precio en servidor.", type: "error" });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error al actualizar precio en servidor.";
+      setMessage({ text: msg, type: "error" });
     } finally {
       setIsUpdating(null);
     }
@@ -210,7 +226,7 @@ export default function AdminCuratedProductsPage() {
     const updatedProduct = {
       ...product,
       category: newCategory,
-      retail_price_override: priceOverrides[product.id] ?? (product as any).retail_price_override ?? (product as any).retail_price,
+      retail_price_override: priceOverrides[product.id] ?? product.retail_price_override ?? product.retail_price,
     };
 
     try {
@@ -247,8 +263,9 @@ export default function AdminCuratedProductsPage() {
         text: `Posición actualizada: "${product.title}" ahora se mostrará en ${catLabels[newCategory]} en la tienda oficial.`,
         type: "success",
       });
-    } catch (err: any) {
-      setMessage({ text: err.message || "Error al actualizar la categoría.", type: "error" });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error al actualizar la categoría.";
+      setMessage({ text: msg, type: "error" });
     }
   };
 
@@ -274,8 +291,9 @@ export default function AdminCuratedProductsPage() {
       });
 
       setMessage({ text: `"${productTitle}" ha sido retirado de la Web Oficial.`, type: "success" });
-    } catch (err: any) {
-      setMessage({ text: err.message || "Error al retirar producto.", type: "error" });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error al retirar producto.";
+      setMessage({ text: msg, type: "error" });
     } finally {
       setIsRemoving(null);
     }
@@ -458,7 +476,7 @@ export default function AdminCuratedProductsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredProducts.map((product) => {
               const wholesale = product.wholesale_price ?? product.price ?? 0;
-              const shipping = (product as any).shipping_cost ?? (wholesale > 80 ? 33 : wholesale > 30 ? 20 : 14.99);
+              const shipping = product.shipping_cost ?? (wholesale > 80 ? 33 : wholesale > 30 ? 20 : 14.99);
               const totalCost = wholesale + shipping;
               const activeRetail = getCuratedPrice(product);
               const margin = activeRetail - totalCost;
@@ -473,7 +491,7 @@ export default function AdminCuratedProductsPage() {
                   <div className="p-4 space-y-3">
                     <div className="relative aspect-4/3 rounded-xl overflow-hidden bg-brand-sand-dark/20 border border-brand-sand-dark/40">
                       <img
-                        src={product.imageUrl || (product as any).image_url || "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&q=80&w=600"}
+                        src={product.imageUrl || (product as Product & { image_url?: string }).image_url || "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&q=80&w=600"}
                         alt={product.title}
                         className="w-full h-full object-cover"
                       />
@@ -482,9 +500,9 @@ export default function AdminCuratedProductsPage() {
                       </span>
                       {/* Badge stock de proveedor (Colores Pastel Suaves) */}
                       {(() => {
-                        const rawStock = (product as any).stock;
+                        const rawStock = product.stock;
                         const stockVal = rawStock !== undefined && rawStock !== null ? Number(rawStock) : NaN;
-                        const statusVal = (product as any).stock_status || "instock";
+                        const statusVal = product.stock_status || "instock";
                         const isOutOfStock = statusVal === "outofstock" || stockVal === 0;
 
                         return (
@@ -502,9 +520,9 @@ export default function AdminCuratedProductsPage() {
                           </div>
                         );
                       })()}
-                      {((product as any).brand?.name || (product as any).brand) && (
+                      {getProductBrandName(product) && (
                         <span className="absolute top-2 right-2 px-2.5 py-1 bg-white/90 text-brand-charcoal text-[10px] font-bold rounded-lg shadow-2xs backdrop-blur-xs">
-                          {(product as any).brand?.name || (product as any).brand}
+                          {getProductBrandName(product)}
                         </span>
                       )}
                     </div>
@@ -574,9 +592,9 @@ export default function AdminCuratedProductsPage() {
 
                       {/* Botón sugerido: 20% Margen de Beneficio & Referencia Amazon */}
                       {(() => {
-                        const shipping = (product as any).shipping_cost ?? (wholesale > 80 ? 33 : wholesale > 30 ? 20 : 14.99);
-                        const target20 = calculateTarget20MarginPrice(wholesale, shipping);
-                        const amazonRef = getAmazonBenchmarkPrice(product.title, wholesale, shipping);
+                        const shippingCost = product.shipping_cost ?? (wholesale > 80 ? 33 : wholesale > 30 ? 20 : 14.99);
+                        const target20 = calculateTarget20MarginPrice(wholesale, shippingCost);
+                        const amazonRef = getAmazonBenchmarkPrice(product.title, wholesale, shippingCost);
                         return (
                           <div className="pt-1 flex items-center justify-between gap-1">
                             <button

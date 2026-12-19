@@ -104,7 +104,26 @@ export interface HertwillPagination {
 export interface HertwillPaginatedResponse {
   products: Product[];
   pagination: HertwillPagination;
-  facets?: any[];
+  facets?: unknown[];
+}
+
+interface RawHertwillBrand {
+  name?: string;
+  slug?: string;
+}
+
+interface RawHertwillProduct {
+  id: string | number;
+  name?: string;
+  price?: number | string | null;
+  description?: string;
+  images?: { featured?: string; gallery?: string[] };
+  ageRange?: string;
+  dimensions?: string;
+  metadata?: { ageRange?: string; dimensions?: string };
+  brand?: RawHertwillBrand;
+  stock_status?: string;
+  stock?: number | null;
 }
 
 let brandSlugMapCache: Map<string, string> | null = null; // lowercase brand name or slug -> brand slug
@@ -129,8 +148,8 @@ async function resolveBrandSlug(input: string, apiKey: string): Promise<string> 
       if (res.ok) {
         const json = await res.json();
         const map = new Map<string, string>();
-        (json.data || []).forEach((b: any) => {
-          if (b.name) map.set(b.name.toLowerCase().trim(), b.slug);
+        ((json.data || []) as RawHertwillBrand[]).forEach((b) => {
+          if (b.name && b.slug) map.set(b.name.toLowerCase().trim(), b.slug);
           if (b.slug) map.set(b.slug.toLowerCase().trim(), b.slug);
         });
         brandSlugMapCache = map;
@@ -206,7 +225,9 @@ async function getShippingPriceToSpain(brandId: string, apiKey: string): Promise
 
     let price = 14.99; // Fallback
     if (data[0] && data[0].shipping_prices) {
-      const spRate = data[0].shipping_prices.find((r: any) => r.dest_iso_code === "ES");
+      const spRate = (data[0].shipping_prices as { dest_iso_code?: string; price?: number }[]).find(
+        (r) => r.dest_iso_code === "ES"
+      );
       if (spRate && typeof spRate.price === "number") {
         price = spRate.price;
       }
@@ -278,12 +299,12 @@ export async function getHertwillProducts(
     }
 
     const json = await response.json();
-    let rawProducts = json.data || [];
+    let rawProducts = (json.data || []) as RawHertwillProduct[];
     console.log(`[Hertwill API] status=${response.status} count=${rawProducts.length}`);
-    
+
     // Excluir ropa interior de adultos para mantener el enfoque 100% infantil/pedagógico
     const adultRegex = /boxer|brief|thong|bralette|underwear|panties|lingerie|men's celebration|men's daily|men's sport|signature collection/i;
-    rawProducts = rawProducts.filter((p: any) => !adultRegex.test(p.name || ""));
+    rawProducts = rawProducts.filter((p) => !adultRegex.test(p.name || ""));
 
     const pagination: HertwillPagination = json.meta?.pagination || {
       page: 1,
@@ -293,7 +314,9 @@ export async function getHertwillProducts(
     };
 
     // 1. Identificar marcas únicas de los productos de la página
-    const uniqueBrandSlugs = Array.from(new Set(rawProducts.map((p: any) => p.brand?.slug).filter(Boolean))) as string[];
+    const uniqueBrandSlugs = Array.from(
+      new Set(rawProducts.map((p) => p.brand?.slug).filter((s): s is string => Boolean(s)))
+    );
 
     // 2. Mapear cada slug a su ID
     const brandSlugToIdMap: Record<string, string> = {};
@@ -316,7 +339,7 @@ export async function getHertwillProducts(
     // (evita el problema N+1 y los errores 429 Too Many Requests de Hertwill).
     // El stock detallado se consulta bajo demanda en la ficha del producto.
 
-    const products = rawProducts.map((p: any) => {
+    const products = rawProducts.map((p) => {
       const wholesalePrice = typeof p.price === "number" ? p.price : parseFloat(p.price || "0");
       const pricing = calculatePricing(wholesalePrice);
 

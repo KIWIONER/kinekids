@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCart } from "@/store/useCart";
 import { Product } from "@/app/api/products/route";
 import { parseProductTitle, getCategoryTranslation, getCollectionTranslation } from "@/lib/variants";
@@ -96,10 +97,10 @@ export default function ProductDetailClient({ id }: ProductDetailClientProps) {
         // 2. Cargar variantes curadas localmente en sandbox para dar soporte Offline/LocalStorage
         if (typeof window !== "undefined") {
           const localSaved = localStorage.getItem("kinekids_curated_products");
-          let localVariants: any[] = [];
+          let localVariants: NonNullable<ProductDetail["variants"]> = [];
           if (localSaved) {
             try {
-              const localItems = JSON.parse(localSaved) as any[];
+              const localItems = JSON.parse(localSaved) as (Product & { retail_price?: number; retail_price_override?: number; image_url?: string })[];
               if (!data) {
                 const found = localItems.find((it) => String(it.id) === String(id));
                 if (found) {
@@ -204,8 +205,8 @@ export default function ProductDetailClient({ id }: ProductDetailClientProps) {
         } else {
           setError("Producto no encontrado.");
         }
-      } catch (err: any) {
-        setError(err.message || "Error desconocido.");
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Error desconocido.");
       } finally {
         setIsLoading(false);
       }
@@ -233,11 +234,16 @@ export default function ProductDetailClient({ id }: ProductDetailClientProps) {
       }
     }
 
-    if ((product as any).retail_price_override) return Math.round((product as any).retail_price_override);
-    if ((product as any).retail_price) return Math.round((product as any).retail_price);
-    
+    const typedDetail = product as ProductDetail & {
+      retail_price_override?: number;
+      retail_price?: number;
+      wholesale_price?: number;
+    };
+    if (typedDetail.retail_price_override) return Math.round(typedDetail.retail_price_override);
+    if (typedDetail.retail_price) return Math.round(typedDetail.retail_price);
+
     // 3. Fallback: calcular usando multiplicadores del Value Ladder
-    const cost = (product as any).wholesale_price || product.price || 0;
+    const cost = typedDetail.wholesale_price || product.price || 0;
     let multiplier = 1.45;
     if (cost < 20) multiplier = 2.5;
     else if (cost <= 80) multiplier = 1.8;
@@ -252,7 +258,9 @@ export default function ProductDetailClient({ id }: ProductDetailClientProps) {
     const productToCart: Product = {
       id: product.id,
       title: product.name,
-      category: (product.category?.slug as any) || "accessory",
+      category: (product.category?.slug === "set" || product.category?.slug === "module" || product.category?.slug === "accessory"
+        ? product.category.slug
+        : "accessory"),
       price: retailPrice,
       description: product.description || "",
       imageUrl: product.images[0] || "",
@@ -416,7 +424,7 @@ export default function ProductDetailClient({ id }: ProductDetailClientProps) {
             
             {/* Breadcrumbs */}
             <div className="flex items-center flex-wrap gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-brand-charcoal/40">
-              <a href="/" className="hover:text-brand-clay transition-all">Inicio</a>
+              <Link href="/" className="hover:text-brand-clay transition-all">Inicio</Link>
               <span>/</span>
               <a 
                 href={product.category?.slug === "set" ? "/#sets" : product.category?.slug === "module" ? "/#modulos" : "/#accesorios"} 

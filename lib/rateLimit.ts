@@ -18,16 +18,21 @@ function isProductionRuntime(): boolean {
   return process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
 }
 
-function hasUpstashConfig(): boolean {
-  return Boolean(
-    process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
-  );
+function getUpstashCredentials(): { url: string; token: string } | null {
+  const url =
+    process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  if (!url || !token) return null;
+  return { url, token };
 }
 
-const redis = hasUpstashConfig()
+const upstashCreds = getUpstashCredentials();
+
+const redis = upstashCreds
   ? new Redis({
-      url: process.env.UPSTASH_REDIS_REST_URL!,
-      token: process.env.UPSTASH_REDIS_REST_TOKEN!,
+      url: upstashCreds.url,
+      token: upstashCreds.token,
     })
   : null;
 
@@ -136,7 +141,7 @@ export async function checkRateLimit(
     if (!warnedMissingUpstash) {
       warnedMissingUpstash = true;
       console.error(
-        "[RateLimit] Faltan UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN en Vercel/producción."
+        "[RateLimit] Faltan UPSTASH_REDIS_REST_URL/TOKEN (o KV_REST_API_URL/TOKEN) en Vercel/producción."
       );
     }
     if (kind === "login") {

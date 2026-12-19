@@ -212,7 +212,7 @@ export function parseProductTitle(title: string): { baseName: string; variantNam
     return "";
   });
 
-  let rawBaseName = mainPart.replace(/,\s*$/, "").trim();
+  const rawBaseName = mainPart.replace(/,\s*$/, "").trim();
   const translatedBaseName = translateBaseTitle(rawBaseName);
 
   const translatedVariant = translateVariantColor(variantPart);
@@ -231,10 +231,29 @@ export function parseProductTitle(title: string): { baseName: string; variantNam
   };
 }
 
+export interface CuratedProductInput {
+  id: string;
+  title: string;
+  category?: "set" | "module" | "accessory" | string;
+  price?: number;
+  wholesale_price?: number;
+  retail_price?: number;
+  retail_price_override?: number;
+  description?: string;
+  imageUrl?: string;
+  image_url?: string;
+  ageRange?: string;
+  age_range?: string;
+  dimensions?: string;
+  shipping_cost?: number;
+  stock_status?: string;
+  stock?: number | null;
+}
+
 /**
  * Resuelve de forma inteligente el PVP final (retail price) de un producto curado.
  */
-export function getCuratedPrice(item: any): number {
+export function getCuratedPrice(item: CuratedProductInput): number {
   if (item.retail_price_override) return Math.round(item.retail_price_override);
   
   if (item.wholesale_price && item.price) {
@@ -254,8 +273,8 @@ export function getCuratedPrice(item: any): number {
 /**
  * Agrupa una lista plana de productos curados según su nombre base traducido.
  */
-export function groupCuratedProducts(products: any[]): GroupedProduct[] {
-  const groupsMap = new Map<string, any[]>();
+export function groupCuratedProducts(products: CuratedProductInput[]): GroupedProduct[] {
+  const groupsMap = new Map<string, CuratedProductInput[]>();
 
   products.forEach((p) => {
     const { baseName } = parseProductTitle(p.title);
@@ -286,7 +305,9 @@ export function groupCuratedProducts(products: any[]): GroupedProduct[] {
     grouped.push({
       id: rep.id,
       title: baseName,
-      category: rep.category,
+      category: (rep.category === "set" || rep.category === "module" || rep.category === "accessory"
+        ? rep.category
+        : "accessory"),
       price: getCuratedPrice(rep),
       description: rep.description || "",
       imageUrl: rep.image_url || rep.imageUrl || "",

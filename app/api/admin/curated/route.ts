@@ -1,7 +1,31 @@
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import { getCatalogRepository } from "@/lib/adapters";
 import { Product } from "@/lib/ports/catalog.port";
 import { getAdminSession, isAdminAuthenticated } from "@/lib/auth";
+
+const curatedProductSchema = z
+  .object({
+    id: z.union([z.string().min(1).max(100), z.number()]).transform(String),
+    title: z.string().min(1).max(300),
+    category: z.enum(["set", "module", "accessory"]).optional(),
+    price: z.number().finite().nonnegative().optional(),
+    description: z.string().max(10000).optional(),
+    imageUrl: z.string().max(2000).optional(),
+    ageRange: z.string().max(200).optional(),
+    dimensions: z.string().max(300).optional(),
+    brand: z.string().max(200).optional(),
+    brand_name: z.string().max(200).optional(),
+    brand_slug: z.string().max(200).optional(),
+    wholesale_price: z.number().finite().nonnegative().optional(),
+    markup_multiplier: z.number().finite().positive().optional(),
+    retail_price: z.number().finite().nonnegative().optional(),
+    retail_price_override: z.number().finite().nonnegative().optional(),
+    shipping_cost: z.number().finite().nonnegative().optional(),
+    stock_status: z.string().max(50).optional(),
+    stock: z.number().int().nonnegative().nullable().optional(),
+  })
+  .strict();
 
 export const dynamic = "force-dynamic";
 
@@ -30,12 +54,23 @@ export async function POST(request: Request) {
       { status: 403 }
     );
   }
+  let rawBody: unknown;
   try {
-    const body = await request.json();
-    const product = body as Product;
-    if (!product || !product.id) {
-      return NextResponse.json({ error: "Falta el producto o su ID" }, { status: 400 });
-    }
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
+  }
+
+  const parsedProduct = curatedProductSchema.safeParse(rawBody);
+  if (!parsedProduct.success) {
+    return NextResponse.json(
+      { error: "Payload de producto inválido o con campos no permitidos." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const product = parsedProduct.data as Product;
 
     const repository = getCatalogRepository();
     const current = await repository.getCuratedProducts();
@@ -49,8 +84,9 @@ export async function POST(request: Request) {
 
     await repository.saveCuratedProducts(current);
     return NextResponse.json({ success: true, product, total: current.length });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Error desconocido";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -79,7 +115,8 @@ export async function DELETE(request: Request) {
     await repository.saveCuratedProducts(updated);
 
     return NextResponse.json({ success: true, id, total: updated.length });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Error desconocido";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

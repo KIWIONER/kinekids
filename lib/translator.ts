@@ -27,7 +27,7 @@ async function translateFree(text: string): Promise<string> {
   if (!res.ok) throw new Error(`Google Translate error: ${res.status}`);
   const json = await res.json();
   // El resultado viene en una estructura de arrays anidados
-  return json[0].map((item: any) => item[0]).join("");
+  return (json[0] as [string][]).map((item) => item[0]).join("");
 }
 
 /**

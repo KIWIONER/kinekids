@@ -47,7 +47,7 @@ export async function GET(request: Request) {
         (p) =>
           p.title.toLowerCase().includes(query) ||
           p.description.toLowerCase().includes(query) ||
-          (p.brand_name || (typeof p.brand === "string" ? p.brand : (p as any).brand?.name) || "").toLowerCase().includes(query)
+          (p.brand_name || (typeof p.brand === "string" ? p.brand : "") || "").toLowerCase().includes(query)
       );
 
       results.push(...matches);
@@ -75,10 +75,11 @@ export async function GET(request: Request) {
       },
     });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Error al realizar la búsqueda profunda.";
     console.error("Error en búsqueda profunda:", error);
     return NextResponse.json(
-      { error: error.message || "Error al realizar la búsqueda profunda." },
+      { error: message },
       { status: 500 }
     );
   }

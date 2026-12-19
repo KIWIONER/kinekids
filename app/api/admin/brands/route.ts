@@ -26,20 +26,21 @@ export async function GET(request: Request) {
     }
 
     const json = await res.json();
-    const rawBrands = json.data || [];
+    const rawBrands = (json.data || []) as { name: string; slug: string; id: string | number }[];
 
     // Ordenar alfabéticamente
     const brands = rawBrands
-      .map((b: any) => ({
+      .map((b) => ({
         name: b.name,
         slug: b.slug,
         id: b.id,
       }))
-      .sort((a: any, b: any) => a.name.localeCompare(b.name));
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     return NextResponse.json({ brands });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Error desconocido";
     console.error("Error al obtener marcas de Hertwill:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

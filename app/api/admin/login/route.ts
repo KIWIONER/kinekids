@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import {
   ADMIN_COOKIE_NAME,
@@ -8,6 +9,16 @@ import {
   safeCompareStrings,
 } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+
+const loginPayloadSchema = z.union([
+  z.object({ mode: z.literal("demo") }).strict(),
+  z
+    .object({
+      email: z.string().trim().min(1).max(254),
+      password: z.string().min(1).max(512),
+    })
+    .strict(),
+]);
 
 export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") || "";
@@ -27,10 +38,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
+    }
+
+    const parsedBody = loginPayloadSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: "Introduce credenciales válidas." },
+        { status: 400 }
+      );
+    }
+
+    const body = parsedBody.data;
 
     // Modo Demo (solo lectura, opt-in estricto en producción/entorno)
-    if (body?.mode === "demo") {
+    if ("mode" in body) {
       if (process.env.DEMO_MODE_ENABLED !== "true") {
         return NextResponse.json(
           { error: "El acceso demo está deshabilitado." },
@@ -78,15 +104,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const email = typeof body?.email === "string" ? body.email.trim() : "";
-    const password = typeof body?.password === "string" ? body.password : "";
-
-    if (!email || !password) {
-      return NextResponse.json(
-        { error: "Introduce correo electrónico y contraseña." },
-        { status: 400 }
-      );
-    }
+    const email = body.email;
+    const password = body.password;
 
     const [emailOk, passwordOk] = await Promise.all([
       safeCompareStrings(email.toLowerCase(), adminEmail.trim().toLowerCase()),

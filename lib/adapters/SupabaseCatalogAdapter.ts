@@ -23,20 +23,26 @@ export class SupabaseCatalogAdapter implements CatalogRepository {
 
       if (data && data.length > 0) {
         // Mapeo seguro desde el esquema de la DB hacia nuestro Dominio (Product)
-        return data.map((p: any) => ({
-          id: String(p.id),
-          title: p.title || "Producto sin título",
-          category: p.category || "accessory",
-          price: p.price !== null ? parseFloat(p.price) : 0,
-          description: p.description || "",
-          imageUrl: p.image_url || "",
-          ageRange: p.age_range || "",
-          dimensions: p.dimensions || "",
-          wholesale_price: p.wholesale_price !== null ? parseFloat(p.wholesale_price) : undefined,
-          // Mapeos inversos para campos dinámicos
-          retail_price_override: p.price !== null ? parseFloat(p.price) : undefined,
-          retail_price: p.price !== null ? parseFloat(p.price) : undefined,
-        })) as Product[];
+        return (data as Record<string, unknown>[]).map((p) => {
+          const parsedPrice = p.price !== null && p.price !== undefined ? parseFloat(String(p.price)) : 0;
+          const parsedWholesale =
+            p.wholesale_price !== null && p.wholesale_price !== undefined
+              ? parseFloat(String(p.wholesale_price))
+              : undefined;
+          return {
+            id: String(p.id),
+            title: typeof p.title === "string" && p.title ? p.title : "Producto sin título",
+            category: (typeof p.category === "string" && p.category ? p.category : "accessory") as Product["category"],
+            price: parsedPrice,
+            description: typeof p.description === "string" ? p.description : "",
+            imageUrl: typeof p.image_url === "string" ? p.image_url : "",
+            ageRange: typeof p.age_range === "string" ? p.age_range : "",
+            dimensions: typeof p.dimensions === "string" ? p.dimensions : "",
+            wholesale_price: parsedWholesale,
+            retail_price_override: p.price !== null && p.price !== undefined ? parsedPrice : undefined,
+            retail_price: p.price !== null && p.price !== undefined ? parsedPrice : undefined,
+          };
+        }) as Product[];
       }
       
       return [];

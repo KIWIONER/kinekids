@@ -1,9 +1,33 @@
+import { z } from "zod";
 import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getCatalogRepository, hasSupabaseConfig, isReadOnlyRuntime } from "@/lib/adapters";
 import { Product } from "@/app/api/products/route";
 import { getAdminSession, isAdminAuthenticated } from "@/lib/auth";
+
+const syncProductSchema = z
+  .object({
+    id: z.union([z.string().min(1).max(100), z.number()]).transform(String),
+    title: z.string().min(1).max(300),
+    category: z.enum(["set", "module", "accessory"]).optional(),
+    price: z.number().finite().nonnegative(),
+    description: z.string().max(10000).optional(),
+    imageUrl: z.string().max(2000).optional(),
+    ageRange: z.string().max(200).optional(),
+    dimensions: z.string().max(300).optional(),
+    brand: z.string().max(200).optional(),
+    brand_name: z.string().max(200).optional(),
+    brand_slug: z.string().max(200).optional(),
+    wholesale_price: z.number().finite().nonnegative().optional(),
+    markup_multiplier: z.number().finite().positive().nullable().optional(),
+    retail_price: z.number().finite().nonnegative().optional(),
+    retail_price_override: z.number().finite().nonnegative().optional(),
+    shipping_cost: z.number().finite().nonnegative().optional(),
+    stock_status: z.string().max(50).optional(),
+    stock: z.number().int().nonnegative().nullable().optional(),
+  })
+  .strict();
 
 export const dynamic = "force-dynamic";
 
@@ -74,8 +98,23 @@ export async function POST(request: Request) {
     );
   }
 
+  let rawBody: unknown;
   try {
-    const product = await request.json();
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Cuerpo JSON inválido." }, { status: 400 });
+  }
+
+  const parsedProduct = syncProductSchema.safeParse(rawBody);
+  if (!parsedProduct.success) {
+    return NextResponse.json(
+      { error: "Payload de sincronización inválido o con campos no permitidos." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const product = parsedProduct.data as Product;
 
     const retailPrice: number =
       product.retail_price_override ??
@@ -119,12 +158,13 @@ export async function POST(request: Request) {
       wholesale_price: wholesalePrice,
       retail_price: retailPrice,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Error al sincronizar el producto.";
     console.error("Error al sincronizar producto:", error);
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "Error al sincronizar el producto.",
+        error: message,
       },
       { status: 500 }
     );
@@ -171,19 +211,20 @@ export async function DELETE(request: Request) {
 
     // 2. Volcado opcional a JSON únicamente en desarrollo local
     if (canWriteLocalCatalog()) {
-      updateLocalJsonCatalog({ id } as any, true);
+      updateLocalJsonCatalog({ id } as Product, true);
     }
 
     return NextResponse.json({
       success: true,
       message: "Producto eliminado con éxito.",
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Error al eliminar el producto.";
     console.error("Error al eliminar producto:", error);
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "Error al eliminar el producto.",
+        error: message,
       },
       { status: 500 }
     );

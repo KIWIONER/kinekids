@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/store/useCart";
@@ -21,7 +21,11 @@ export default function CheckoutPage() {
   const router = useRouter();
   const items = useCart((state) => state.items);
   const totalPrice = useCart((state) => state.getTotalPrice());
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   // Form State
   const [formData, setFormData] = useState({
@@ -41,7 +45,6 @@ export default function CheckoutPage() {
   const [processingStep, setProcessingStep] = useState("");
 
   useEffect(() => {
-    setIsMounted(true);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
 

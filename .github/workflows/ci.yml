@@ -14,6 +14,7 @@ jobs:
     name: Typecheck, Build & Audit (Next.js)
     runs-on: ubuntu-latest
     steps:
+      # TODO: fijar Actions por SHA completo de commit (p. ej. con Dependabot o pinact)
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -41,7 +42,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
   python:
-    name: Python Backend Tests
+    name: Python Backend Tests & Audit
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -59,6 +60,9 @@ jobs:
 
       - name: Run pytest
         run: python -m pytest backend/python/test_main.py -q
+
+      - name: Python dependency audit (pip-audit)
+        run: pip install pip-audit && pip-audit -r backend/python/requirements.txt
 
   secrets:
     name: Secret Scanning (Gitleaks)

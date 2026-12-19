@@ -2,7 +2,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 export const ADMIN_COOKIE_NAME = "admin_session";
-export const ADMIN_TOKEN_TTL_SECONDS = 60 * 60 * 12; // 12 horas
+export const ADMIN_TOKEN_TTL_SECONDS = 60 * 60 * 8; // 8 horas
 export const DEMO_TOKEN_TTL_SECONDS = 60 * 60 * 4; // 4 horas
 export const MIN_JWT_SECRET_LENGTH = 32;
 

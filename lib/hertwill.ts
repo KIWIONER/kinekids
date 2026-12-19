@@ -312,30 +312,9 @@ export async function getHertwillProducts(
       brandIdToShippingPriceMap[brandId] = price;
     }));
 
-    // 4. Enriquecer en paralelo el número exacto de stock físico real desde la API
-    await Promise.all(
-      rawProducts.map(async (p: any) => {
-        if (p.stock === null || p.stock === undefined) {
-          try {
-            const detailRes = await fetch(`https://api.hertwill.com/v1/products/${p.id}`, {
-              headers: {
-                Authorization: `Bearer ${apiKey}`,
-                Accept: "application/json",
-              },
-              next: { revalidate: 3600 },
-            });
-            if (detailRes.ok) {
-              const detailJson = await detailRes.json();
-              if (detailJson.data && typeof detailJson.data.stock === "number") {
-                p.stock = detailJson.data.stock;
-              }
-            }
-          } catch (e) {
-            // Silencioso
-          }
-        }
-      })
-    );
+    // Nota: No hacer fetch individual /v1/products/{id} por cada producto en listados
+    // (evita el problema N+1 y los errores 429 Too Many Requests de Hertwill).
+    // El stock detallado se consulta bajo demanda en la ficha del producto.
 
     const products = rawProducts.map((p: any) => {
       const wholesalePrice = typeof p.price === "number" ? p.price : parseFloat(p.price || "0");

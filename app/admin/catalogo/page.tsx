@@ -127,9 +127,9 @@ export default function AdminCatalogPage() {
         if (selectedApiCategory !== "all") {
           url += `&category=${encodeURIComponent(selectedApiCategory)}`;
         }
-        if (selectedCategories.size === 1) {
-          const singleCat = Array.from(selectedCategories)[0];
-          url += `&escalera=${singleCat}`;
+        if (selectedCategories.size > 0 && selectedCategories.size < 3) {
+          const cats = Array.from(selectedCategories).join(",");
+          url += `&escalera=${encodeURIComponent(cats)}`;
         }
  
         let items: Product[] = [];

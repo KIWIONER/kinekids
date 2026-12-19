@@ -7,60 +7,7 @@ import {
   createAdminToken,
   safeCompareStrings,
 } from "@/lib/auth";
-
-const RATE_LIMIT_MAX_ATTEMPTS = 5;
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutos
-const MAX_TRACKED_IPS = 1000;
-
-interface AttemptRecord {
-  count: number;
-  resetAt: number;
-}
-
-const loginAttempts = new Map<string, AttemptRecord>();
-
-function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
-}
-
-function pruneExpiredAttempts(now: number) {
-  if (loginAttempts.size < MAX_TRACKED_IPS) return;
-  for (const [ip, record] of loginAttempts.entries()) {
-    if (record.resetAt <= now) {
-      loginAttempts.delete(ip);
-    }
-  }
-}
-
-function checkRateLimit(ip: string, now: number): { allowed: boolean; retryAfterSec: number } {
-  const record = loginAttempts.get(ip);
-  if (!record || record.resetAt <= now) {
-    if (record) loginAttempts.delete(ip);
-    return { allowed: true, retryAfterSec: 0 };
-  }
-  if (record.count >= RATE_LIMIT_MAX_ATTEMPTS) {
-    return {
-      allowed: false,
-      retryAfterSec: Math.max(1, Math.ceil((record.resetAt - now) / 1000)),
-    };
-  }
-  return { allowed: true, retryAfterSec: 0 };
-}
-
-function recordFailedAttempt(ip: string, now: number) {
-  pruneExpiredAttempts(now);
-  const record = loginAttempts.get(ip);
-  if (!record || record.resetAt <= now) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-  } else {
-    record.count += 1;
-  }
-}
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
   try {
@@ -98,13 +45,16 @@ export async function POST(request: Request) {
     }
 
     const clientIp = getClientIp(request);
-    const now = Date.now();
-    const rateStatus = checkRateLimit(clientIp, now);
+    const rateStatus = await checkRateLimit("login", clientIp);
     if (!rateStatus.allowed) {
+      const errorMessage =
+        rateStatus.source === "fail-closed"
+          ? "Rate limiting no configurado en el servidor (Upstash Redis requerido en producción)."
+          : "Demasiados intentos fallidos. Inténtalo más tarde.";
       return NextResponse.json(
-        { error: "Demasiados intentos fallidos. Inténtalo más tarde." },
+        { error: errorMessage },
         {
-          status: 429,
+          status: rateStatus.source === "fail-closed" ? 500 : 429,
           headers: { "Retry-After": String(rateStatus.retryAfterSec) },
         }
       );
@@ -136,14 +86,12 @@ export async function POST(request: Request) {
     ]);
 
     if (!emailOk || !passwordOk) {
-      recordFailedAttempt(clientIp, now);
       return NextResponse.json(
         { error: "Credenciales incorrectas." },
         { status: 401 }
       );
     }
 
-    loginAttempts.delete(clientIp);
     const token = await createAdminToken(adminEmail.trim(), "admin");
     const response = NextResponse.json({ success: true, role: "admin" });
 

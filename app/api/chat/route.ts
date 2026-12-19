@@ -2,54 +2,14 @@ import { google } from "@ai-sdk/google";
 import { streamText } from "ai";
 import { getCuratedProducts } from "@/lib/hertwill";
 import { NextResponse } from "next/server";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const RATE_LIMIT_MAX_REQUESTS = 20;
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutos
-const MAX_TRACKED_IPS = 1000;
 const MAX_MESSAGES = 20;
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_TOTAL_CHARS = 8000;
-
-interface RateRecord {
-  count: number;
-  resetAt: number;
-}
-
-const chatRateLimits = new Map<string, RateRecord>();
-
-function getClientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
-}
-
-function checkChatRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
-  const now = Date.now();
-  if (chatRateLimits.size >= MAX_TRACKED_IPS) {
-    for (const [key, record] of chatRateLimits.entries()) {
-      if (record.resetAt <= now) chatRateLimits.delete(key);
-    }
-  }
-  const existing = chatRateLimits.get(ip);
-  if (!existing || existing.resetAt <= now) {
-    chatRateLimits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return { allowed: true, retryAfterSec: 0 };
-  }
-  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return {
-      allowed: false,
-      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
-    };
-  }
-  existing.count += 1;
-  return { allowed: true, retryAfterSec: 0 };
-}
 
 type ValidatedMessage = { role: "user" | "assistant"; content: string };
 
@@ -122,7 +82,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const clientIp = getClientIp(req);
-  const rate = checkChatRateLimit(clientIp);
+  const rate = await checkRateLimit("chat", clientIp);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Demasiadas peticiones al chat. Inténtalo de nuevo más tarde." },
